@@ -1,0 +1,9 @@
+build/
+dist/
+*.log
+*.mp4
+# adb keys give access to a phone
+adbkey*
+adb_known_hosts*
+*.pem
+*.key
