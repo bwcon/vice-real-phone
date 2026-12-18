@@ -6,7 +6,7 @@
 
 **[⬇ Download](https://github.com/bwcon/vice-real-phone/releases)** · **[Install](#install)** · **[Connect your phone](#connect-your-phone)** · **[Buttons](#buttons)**
 
-🌴 **[Check out my other mods here](https://bwcon.github.io/)**
+🌴 **[Check out my other mods here](https://bwcon.github.io/vcmods/)**
 
 <p align="center"><img src="docs/media/in-game.jpg" width="520" alt="The in-game phone shows Chrome from a real Android phone"></p>
 
@@ -22,7 +22,7 @@
 
 ### Also in 3D
 
-The phone also works with the [stereoscopic 3D mod](https://bwcon.github.io/#stereo-3d), which comes soon. Your phone shows in both eyes, at the right depth, and its text stays readable. The cards for calls and messages show in one eye only for now.
+The phone also works with the [stereoscopic 3D mod](https://bwcon.github.io/vcmods/#stereo-3d), which comes soon. Your phone shows in both eyes, at the right depth, and its text stays readable. The cards for calls and messages show in one eye only for now.
 
 ![Chrome on the in-game phone, in 3D side by side: one picture for each eye](docs/media/3d.jpg)
 
