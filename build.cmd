@@ -7,10 +7,11 @@ if not defined VSCMD_VER call "%ProgramFiles(x86)%\Microsoft Visual Studio\2022\
 if not exist build\test mkdir build\test
 set RS=/external:I third_party\reshade\include /external:I third_party\reshade\imgui /external:W0
 cl /nologo /c /O2 /MT /W3 /Fobuild\ src\barrier_slot.c || exit /b 1
-cl /nologo /LD /O2 /MT /EHsc /std:c++20 /DNOMINMAX /W4 %RS% /Fobuild\ /Febuild\vice-real-phone.addon64 src\real_phone.cpp build\barrier_slot.obj user32.lib gdi32.lib winmm.lib /link /IMPLIB:build\real_phone.lib || exit /b 1
+rc /nologo /fo build\font.res src\font.rc || exit /b 1
+cl /nologo /LD /O2 /MT /EHsc /std:c++20 /DNOMINMAX /W4 %RS% /Fobuild\ /Febuild\vice-real-phone.addon64 src\real_phone.cpp build\barrier_slot.obj build\font.res user32.lib gdi32.lib winmm.lib /link /IMPLIB:build\real_phone.lib || exit /b 1
 cl /nologo /O2 /MT /EHsc /std:c++20 /DNOMINMAX /W4 /Fobuild\ /Febuild\test\fake_phone.exe tests\fake_phone.cpp d3d12.lib dxgi.lib user32.lib || exit /b 1
 cl /nologo /O2 /MT /EHsc /std:c++20 /DNOMINMAX /W4 /DRUNNER_D3D /Fobuild\ /Febuild\test\fake_phone_runner.exe tests\fake_phone.cpp d3d12.lib dxgi.lib user32.lib || exit /b 1
-cl /nologo /O2 /MT /EHsc /std:c++20 /DNOMINMAX /W4 /Fobuild\ /Febuild\test\unit.exe tests\unit.cpp user32.lib gdi32.lib || exit /b 1
+cl /nologo /O2 /MT /EHsc /std:c++20 /DNOMINMAX /W4 /Fobuild\ /Febuild\test\unit.exe tests\unit.cpp build\font.res user32.lib gdi32.lib || exit /b 1
 cl /nologo /O2 /MT /EHsc /std:c++20 /DNOMINMAX /W4 /Fobuild\ /Febuild\vice-phone-link.exe src\phone_link.cpp ws2_32.lib ole32.lib mfplat.lib mfuuid.lib wmcodecdspuuid.lib || exit /b 1
 cl /nologo /O2 /MT /EHsc /std:c++20 /W3 /D_CRT_SECURE_NO_WARNINGS /Fobuild\ /Febuild\test\adb.exe tests\fake_adb.cpp || exit /b 1
 if /i not "%~1"=="test" exit /b 0

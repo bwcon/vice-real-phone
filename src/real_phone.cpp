@@ -36,6 +36,7 @@
 #include "label.h"
 #include "link.h"
 #include "phone_switch.h"
+#include "places.h"
 #include "ring.h"
 
 extern "C" {
@@ -479,20 +480,27 @@ bool update_ini(uint64_t now) {
     return true;
 }
 
-// The buttons of an action, for a line such as "hold T or DPad Up: ...". Empty: it has none.
-std::string button_text(Action a, const char *before, const char *after) {
+std::string upper(std::string s) {  // the name of a button, as on the key caps of the other mods
+    for (char &c : s) c = c >= 'a' && c <= 'z' ? char(c - 32) : c;
+    return s;
+}
+
+// The key hint of an action: its buttons, then what they do. Empty: it has none.
+std::string hint(Action a, const char *what, const char *before = "HOLD" GAP) {
     const std::string &key = g_keys.combo[a].text, &pad = g_pad.combo[a].text;
-    return key.empty() && pad.empty() ? "" : before + key + (key.empty() || pad.empty() ? "" : " or ") + pad + after;
+    if (key.empty() && pad.empty()) return "";
+    return GROUP + std::string(before) + (key.empty() ? "" : BUTTON(upper(key)) + GAP) +
+           (pad.empty() ? "" : BUTTON(upper(pad)) + GAP) + what;
 }
 
 // One part of the bottom row of a call: the gamepad's button if there is one and a gamepad is there.
 std::string call_button(Action a, const char *icon, const char *what) {
     const std::string &key = g_keys.combo[a].text, &pad = g_pad.combo[a].text;
     const std::string &name = key.empty() || (g_pad_here && !pad.empty()) ? pad : key;
-    return name.empty() ? "" : WIDE_GAP BUTTON(name) + GAP + icon + GAP + what;
+    return name.empty() ? "" : GROUP BUTTON(upper(name)) + GAP + icon + GAP + what;
 }
 
-std::string call_row(const std::string &parts) { return parts.empty() ? "" : "Hold" GAP + parts.substr(1); }  // without the first wide gap
+std::string call_row(const std::string &parts) { return parts.empty() ? "" : GROUP "HOLD" GAP + parts.substr(1); }
 
 // --- calls and messages --------------------------------------------------------------------
 
@@ -530,7 +538,7 @@ void update_alerts(uint64_t now, const std::function<bool(Action)> &pressed) {
     static bool dismissed = false;  // no more card and ring for this call
     std::string title;  // such as "Sam's Galaxy S23"
     if (g_link) title.assign(g_link->phone, strnlen(g_link->phone, sizeof g_link->phone));
-    if (title.empty()) title = "YOUR REAL PHONE";
+    if (title.empty()) title = "Your real phone";
     Alert a;
     // A message waits while the phone rings or another card shows.
     const auto busy = [&] { return g_card.kind != Alert::None && g_card.until > now; };
@@ -538,7 +546,7 @@ void update_alerts(uint64_t now, const std::function<bool(Action)> &pressed) {
     while (g_link && g_link->alerts.take(a)) {
         a.app[sizeof a.app - 1] = a.name[sizeof a.name - 1] = 0;
         const std::string name = a.name[0] ? a.name : "Unknown number", app = a.app;
-        const std::string how = app.empty() || app == "Phone" ? "" : " on " + app;
+        const std::string from = app.empty() || app == "Phone" ? title : app + ", " + title;
         // The log gets no names.
         say("alert: %s%s", a.kind == Alert::Message ? "message" : a.kind == Alert::Ringing ? "ringing" : a.kind == Alert::InCall ? "in a call" : "call ended",
             g_switch.hidden ? " (hidden)" : "");
@@ -548,15 +556,15 @@ void update_alerts(uint64_t now, const std::function<bool(Action)> &pressed) {
             g_in_call = false;
             const bool again = g_card.kind == Alert::Ringing;  // the name came a moment later
             if (g_switch.hidden || dismissed) continue;
-            show_card(Alert::Ringing, {title, name + " is calling" + how, 
-                                       call_row(call_button(kAnswerCall, ICON_ANSWER, "Answer") + call_button(kDeclineCall, ICON_HANG_UP, "Decline") +
-                                                call_button(kDismissCall, ICON_DISMISS, "Dismiss"))}, 0);
+            show_card(Alert::Ringing, {name + " is calling", from,
+                                       call_row(call_button(kAnswerCall, ICON_ANSWER, "ANSWER") + call_button(kDeclineCall, ICON_HANG_UP, "DECLINE") +
+                                                call_button(kDismissCall, ICON_DISMISS, "DISMISS"))}, 0);
             play_ring();
             if (!again) ring_start = now;
         } else if (a.kind == Alert::InCall) {
             g_in_call = true, dismissed = false;
-            if (!g_switch.hidden) show_card(Alert::InCall, {title, "in a call with " + name + how, 
-                                                          call_row(call_button(kDeclineCall, ICON_HANG_UP, "Hang up") + call_button(kDismissCall, ICON_DISMISS, "Dismiss"))}, now + 8000);
+            if (!g_switch.hidden) show_card(Alert::InCall, {"In a call with " + name, from,
+                                                          call_row(call_button(kDeclineCall, ICON_HANG_UP, "HANG UP") + call_button(kDismissCall, ICON_DISMISS, "DISMISS"))}, now + 8000);
         } else {
             g_in_call = dismissed = false;
             if (g_card.kind == Alert::Ringing || g_card.kind == Alert::InCall) show_card(Alert::None, {}, 0);
@@ -569,7 +577,7 @@ void update_alerts(uint64_t now, const std::function<bool(Action)> &pressed) {
     if (g_card.until && now >= g_card.until) show_card(Alert::None, {}, 0);
     if (!messages.empty() && g_card.kind != Alert::Ringing && !busy()) {
         const Alert &m = messages.front();
-        show_card(Alert::Message, {title, std::string(m.app) + ": " + m.name, button_text(kPhone, "open your phone and hold ", " to read it")}, now + 6000);
+        show_card(Alert::Message, {m.name, std::string(m.app) + ", " + title, hint(kPhone, "", "OPEN YOUR PHONE AND HOLD" GAP)}, now + 6000);
         messages.pop_front();
         play_message();
     }
@@ -641,10 +649,10 @@ void on_present(api::command_queue *, api::swapchain *swapchain, const api::rect
     if (g_switch.android && g_present_event) SetEvent(g_present_event);
 }
 
-// --- the text at the top right ------------------------------------------------------------
+// --- the cards at the top right -----------------------------------------------------------
 
 struct Shown {
-    int screen = 0;  // height of the game's picture that it was made for
+    float scale = 0;  // that it was made for
     float w = 0, h = 0, dot_x = 0, dot_y = 0, dot_r = 0;
     api::resource texture{};
     api::resource_view view{};
@@ -658,35 +666,57 @@ void free_label(api::device *device, Shown &s) {
     s = {};
 }
 
-void make_shown(api::effect_runtime *runtime, Shown &s, const std::vector<std::string> &lines, int screen, bool box) {
+void make_shown(api::effect_runtime *runtime, Shown &s, const std::vector<std::string> &lines, float scale, bool warn) {
     api::device *device = runtime->get_device();
     if (s.texture.handle) runtime->get_command_queue()->wait_idle();  // rare: a new card, or a new resolution
     free_label(device, s);
-    s.screen = screen;
-    const Label label = make_label(lines, screen, box);
+    s.scale = scale;
+    const Label label = make_label(lines, scale, warn);
     const api::subresource_data data{const_cast<uint32_t *>(label.pixels.data()), uint32_t(label.w) * 4, 0};
     const api::resource_desc desc(uint32_t(label.w), uint32_t(label.h), 1, 1, api::format::r8g8b8a8_unorm, 1,
                                   api::memory_heap::default_, api::resource_usage::shader_resource);
     if (!device->create_resource(desc, &data, api::resource_usage::shader_resource, &s.texture) ||
         !device->create_resource_view(s.texture, api::resource_usage::shader_resource,
                                       api::resource_view_desc(api::format::r8g8b8a8_unorm), &s.view))
-        return say("cannot make the text at the top right"), free_label(device, s), void(s.screen = screen);
+        return say("cannot make a card"), free_label(device, s), void(s.scale = scale);
     s.w = float(label.w), s.h = float(label.h), s.dot_x = label.dot_x, s.dot_y = label.dot_y, s.dot_r = label.dot_r;
 }
 
-void draw_shown(const Shown &s, float x, float y) {
-    if (s.view.handle) ImGui::GetBackgroundDrawList(nullptr)->AddImage(s.view.handle, ImVec2(x, y), ImVec2(x + s.w, y + s.h));
-}
+// A card on the screen: it comes in from the right, and moves up when an older card goes away.
+struct Slot {
+    CardSpot spot;
+    float y = -1;
+    uint64_t at = 0;
+
+    void draw(const Shown &s, float width, float lines, uint64_t now, uint64_t until, uint32_t dot) {
+        // `lines`: pixels for one line of a 1080 screen. A narrow picture has smaller cards, but the same lines.
+        const float top = spot.hold(LONG64(now), (s.h + kCardGap * s.scale) / lines, kCardEdge * s.scale / lines) * lines;
+        y = y < 0 ? top : y + (top - y) * (1 - std::exp(-float(std::min<uint64_t>(now - at, 100)) * 0.022f));
+        at = now;
+        const float in = std::min(1.0f, float(now - uint64_t(spot.since)) / 250), late = (1 - in) * (1 - in) * (1 - in);
+        const float seen = until ? std::min(in, float(until > now ? until - now : 0) / 300) : in;
+        const float left = std::floor(width - s.w - (kCardEdge - 36 * late) * s.scale), up = std::floor(y + 0.5f);
+        ImDrawList *const list = ImGui::GetBackgroundDrawList(nullptr);
+        if (s.view.handle) list->AddImage(s.view.handle, ImVec2(left, up), ImVec2(left + s.w, up + s.h), ImVec2(0, 0), ImVec2(1, 1), IM_COL32(255, 255, 255, int(seen * 255)));
+        if (dot) list->AddCircleFilled(ImVec2(left + s.dot_x, up + s.dot_y), s.dot_r, dot);
+    }
+    void leave() { spot.leave(), y = -1; }
+};
 
 void on_overlay(api::effect_runtime *runtime) {
-    const bool label = g_open || GetTickCount64() < g_label_until, card = g_card.kind != Alert::None;
+    static Slot status, alert;
+    const uint64_t now = GetTickCount64();
+    const bool label = g_open || now < g_label_until, card = g_card.kind != Alert::None;
+    if (!label) status.leave();
+    if (!card) alert.leave();
     if (!label && !card) return;
     uint32_t width = 0, height = 0;
     runtime->get_screenshot_width_and_height(&width, &height);
+    if (!width || !height) return;
+    const float lines = float(height) / 1080, scale = lines * std::min(1.0f, float(width) / lines / 1536);
     if (g_new_buttons)
-        for (Shown &s : g_shown) s.screen = 0;  // the texts name the buttons: make them again
+        for (Shown &s : g_shown) s.scale = 0;  // the texts name the buttons: make them again
     g_new_buttons = false;
-    const auto left = [&](const Shown &s) { return std::floor(width * 0.985f - s.w); };
     if (label) {
         const Text text = g_switch.hidden                                   ? Hidden
                           : g_switch.android && !(g_link && g_link->live()) ? NoLink
@@ -694,29 +724,26 @@ void on_overlay(api::effect_runtime *runtime) {
                           : g_switch.android                                ? Watch
                                                                             : Off;
         Shown &s = g_shown[text];
-        if (s.screen != int(height)) {
-            const std::string hide = button_text(kHide, "", ": hide");
-            const std::vector<std::string> lines[kTexts] = {
-                {"REAL PHONE", button_text(kPhone, "hold ", ""), hide},
-                {"REAL PHONE", "mouse: phone", button_text(kMouse, "hold ", ": mouse to the game"), hide},
-                {"REAL PHONE", "mouse: game", button_text(kMouse, "hold ", ": mouse to the phone"), hide},
-                {"REAL PHONE", "hidden, no calls or messages", button_text(kHide, "", ": unlock")},
-                {"REAL PHONE", "no phone linked", "start the phone link program"}};
-            make_shown(runtime, s, lines[text], int(height), false);
+        if (s.scale != scale) {
+            const std::string hide = hint(kHide, "HIDE", "");
+            const std::vector<std::string> texts[kTexts] = {
+                {"Real Phone", "", hint(kPhone, "YOUR PHONE") + hide},
+                {"Real Phone", "The mouse moves on your phone", hint(kMouse, "MOUSE TO THE GAME") + hide},
+                {"Real Phone", "The mouse moves in the game", hint(kMouse, "MOUSE TO THE PHONE") + hide},
+                {"Real Phone is hidden", "No calls and no messages show", hint(kHide, "SHOW AGAIN", "")},
+                {"No phone is linked", "Start the phone link program"}};
+            make_shown(runtime, s, texts[text], scale, text == NoLink);
         }
-        // Mission Replay's text starts at 0.104 and ends above 0.2. Both can show at the same time.
-        const float x = left(s), y = std::floor(height * 0.205f);
-        draw_shown(s, x, y);
         // Blinks while the real phone shows: pink if the mouse controls it, red if not.
-        if ((text == Control || text == Watch) && GetTickCount64() % 1000 < 500)
-            ImGui::GetBackgroundDrawList(nullptr)->AddCircleFilled(ImVec2(x + s.dot_x, y + s.dot_y), s.dot_r,
-                                                                   text == Control ? IM_COL32(255, 60, 150, 220) : IM_COL32(255, 48, 48, 160));
+        const uint32_t dot = now % 1000 >= 500 ? 0 : text == Control ? IM_COL32(255, 61, 139, 255) : text == Watch ? IM_COL32(255, 48, 48, 200) : 0;
+        status.draw(s, float(width), lines, now, g_open ? 0 : g_label_until, dot);
     }
     if (card) {
         static uint32_t made = 0;
-        if (made != g_card.number || g_shown_card.screen != int(height)) make_shown(runtime, g_shown_card, g_card.lines, int(height), true);
+        if (made != g_card.number || g_shown_card.scale != scale) make_shown(runtime, g_shown_card, g_card.lines, scale, false);
+        if (made != g_card.number && g_card.kind == Alert::Message) alert.leave();  // each message comes in as a new card
         made = g_card.number;
-        draw_shown(g_shown_card, left(g_shown_card), std::floor(height * 0.30f));
+        alert.draw(g_shown_card, float(width), lines, now, g_card.until, 0);
     }
 }
 
@@ -749,7 +776,7 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID) {
                            reinterpret_cast<LPCSTR>(&hooked_barrier), &pinned);
         open_files(module);
         g_auto = GetEnvironmentVariableA("VICE_REAL_PHONE_AUTO", nullptr, 0) > 0;
-        say("version 1.0.0");
+        say("version 1.1.0");
         reshade::register_event<reshade::addon_event::init_command_list>(&hook_list);
         reshade::register_event<reshade::addon_event::reset_command_list>(&hook_list);
         reshade::register_event<reshade::addon_event::bind_render_targets_and_depth_stencil>(&on_bind);

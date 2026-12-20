@@ -18,6 +18,11 @@ The license texts are in the folder `third_party` of the repository. In the zip,
 - https://github.com/ocornut/imgui, Copyright (c) 2014-2026 Omar Cornut. MIT License, full text in `third_party/reshade/imgui/LICENSE.txt`.
 - Two header files are here, unchanged.
 
+## Saira
+
+- https://github.com/Omnibus-Type/Saira, Copyright 2020 The Saira Project Authors. SIL Open Font License 1.1, full text in `third_party/saira/OFL.txt`.
+- The font Saira Condensed SemiBold is inside `vice-real-phone.addon64`, unchanged.
+
 ## Facts without code
 
 - The open source of the game runners (GPL-3.0): how they draw and how they read the mouse. No code of them is here.

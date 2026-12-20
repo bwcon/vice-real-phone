@@ -3,9 +3,11 @@
 #include "../src/buttons.h"
 #include "../src/convert.h"
 #include "../src/game_input.h"
+#include "../src/label.h"
 #include "../src/link.h"
 #include "../src/phone_switch.h"
 #include "../src/phone_watch.h"
+#include "../src/places.h"
 
 #include <cstdio>
 #include <initializer_list>
@@ -216,7 +218,64 @@ void test_link() {
     }
 }
 
-int main() {
+void test_cards() {
+    CHECK(card_font());
+    const std::string keys = GROUP "HOLD" GAP BUTTON(std::string("T")) + GAP "YOUR PHONE";
+    const auto cap = [](const char *name, const char *what) { return GROUP BUTTON(std::string(name)) + GAP ICON_ANSWER GAP + what; };
+    const std::string call = GROUP "HOLD" GAP + (cap("PGUP", "ANSWER") + cap("PGDN", "DECLINE") + cap("DELETE", "DISMISS")).substr(1);
+    for (const float scale : {0.67f, 1.0f, 2.0f}) {
+        const auto rows = [&](const std::vector<std::string> &lines) { return float(make_label(lines, scale).h) / scale; };
+        const Label one = make_label({"Alex"}, scale);
+        CHECK(one.w == std::lround(520 * scale) && one.h == std::lround(60 * scale) && one.dot_x > 60 * scale);
+        CHECK(one.pixels[0] >> 24 < 40 && one.pixels[size_t(one.h / 2) * one.w + one.w / 2] == 0xe61e161cu);  // a round corner, and the glass
+        for (int y = 0; y < one.h; ++y)  // nothing is written at the right edge
+            CHECK(one.pixels[size_t(y) * one.w + one.w - size_t(20 * scale)] >> 24 <= 0xe9);
+        CHECK(rows({"Alex", "Galaxy S23", keys}) > rows({"Alex", "", keys}) && rows({"Alex", ""}) < 61);
+        CHECK(rows({"Alex", "", keys + keys + keys + keys}) > rows({"Alex", "", keys}) + 30);  // the hints go on in the next row
+        CHECK(rows({"Alex", "", call}) == rows({"Alex", "", keys}));  // a call has all its buttons in one row
+        CHECK(rows({std::string(90, 'W')}) > 90 && rows({"\xd0\x9c\xd0\xb0\xd0\xbc\xd0\xb0"}) < 61);  // a long word, and other letters
+    }
+    // The list of places, with a card of another mod that is older.
+    CardPlace *const all = card_places();
+    all[3] = {50000, 900, 100, 0};
+    CardSpot a, b;
+    CHECK(a.hold(1000, 72, 40) == 140 && b.hold(1500, 50, 40) == 212);
+    CHECK(a.hold(1900, 72, 40) == 140 && a.place != b.place && all[a.place].until == 2900);
+    all[3].until = 0;
+    CHECK(b.hold(2000, 50, 40) == 112);
+    a.leave();
+    CHECK(b.hold(2100, 50, 40) == 40 && a.place == -1);
+    all[b.place] = {9000, 5000, 10, 0};  // the game stood still, and another mod took the place
+    const int taken = b.place;
+    CHECK(b.hold(5000, 50, 40) == 40 && b.place != taken && all[taken].until == 9000);
+    b.leave();
+    CHECK(all[taken].until == 9000);
+}
+
+// "unit.exe cards": writes the cards as raw pictures (width, height, RGBA), to look at them.
+void write_cards() {
+    const auto cap = [](const char *name) { return BUTTON(std::string(name)) + GAP; };
+    const std::string hold = GROUP "HOLD" GAP;
+    const std::vector<std::string> cards[] = {
+        {"Real Phone", "", hold + cap("T") + cap("DPAD UP") + "YOUR PHONE" GROUP + cap("END") + cap("LS + RS") + "HIDE"},
+        {"Real Phone", "The mouse moves on your phone", hold + cap("INSERT") + "MOUSE TO THE GAME" GROUP + cap("END") + cap("LS + RS") + "HIDE"},
+        {"No phone is linked", "Start the phone link program"},
+        {"Real Phone is hidden", "No calls and no messages show", GROUP + cap("END") + cap("LS + RS") + "SHOW AGAIN"},
+        {"Alex is calling", "Galaxy S23", hold + cap("PGUP") + ICON_ANSWER GAP "ANSWER" GROUP + cap("PGDN") + ICON_HANG_UP GAP "DECLINE" GROUP + cap("DELETE") + ICON_DISMISS GAP "DISMISS"},
+        {"In a call with Alex", "WhatsApp, Galaxy S23", hold + cap("PGDN") + ICON_HANG_UP GAP "HANG UP" GROUP + cap("DELETE") + ICON_DISMISS GAP "DISMISS"},
+        {"Alex", "WhatsApp, Galaxy S23", GROUP "OPEN YOUR PHONE AND HOLD" GAP + cap("T") + cap("DPAD UP")}};
+    int n = 0;
+    for (const auto &lines : cards) {
+        const Label l = make_label(lines, 2, n == 2);
+        FILE *f = nullptr;
+        CHECK(fopen_s(&f, ("card" + std::to_string(n++) + ".raw").c_str(), "wb") == 0);
+        std::fwrite(&l.w, 4, 1, f), std::fwrite(&l.h, 4, 1, f), std::fwrite(l.pixels.data(), 4, l.pixels.size(), f), std::fclose(f);
+    }
+}
+
+int main(int argc, char **) {
+    if (argc > 1) return write_cards(), 0;
+    test_cards();
     test_switch();
     test_buttons();
     test_queues();

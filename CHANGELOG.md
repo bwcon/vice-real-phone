@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.0
+
+- The cards for calls and messages, and the text while the phone is open, have the same look as the menus and cards of HUD Meters and Mission & Moments Replay.
+- The cards stand below the cards of those mods, and do not cover them.
+
 ## 1.0.0
 
 First public version.
